@@ -1,5 +1,7 @@
 # machine-log-toolkit
 
+[![ci](https://github.com/andrew-myers-collab/machine-log-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/andrew-myers-collab/machine-log-toolkit/actions/workflows/ci.yml)
+
 ## Problem
 
 Machines write measurement logs in different formats, and process-capability work needs one clean table first. This tool reads CSV, JSONL, and key=value logs into one record type and rejects bad lines with a reason. It draws X-bar/R and I-MR control charts as SVG, flags the four Western Electric rules, and computes Cp, Cpk, Pp, and Ppk. It uses the Python standard library only.
