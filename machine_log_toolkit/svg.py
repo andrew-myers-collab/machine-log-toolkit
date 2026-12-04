@@ -2,6 +2,7 @@
 from xml.sax.saxutils import escape
 
 from .charts import TYPE_LABEL
+from .rules import RANGE_RULES
 
 WIDTH, HEIGHT = 800, 500
 LEFT, RIGHT = 40, 95
@@ -49,11 +50,51 @@ def render(chart, hits, title):
            f'viewBox="0 0 {WIDTH} {HEIGHT}" font-family="sans-serif">',
            f'<rect width="{WIDTH}" height="{HEIGHT}" fill="white"/>',
            f'<text x="{LEFT}" y="18" font-size="14">{escape(title)}</text>']
-    xname, rname = ("I", "MR") if chart.type == "imr" else ("X-bar", "R")
+    xname, rname = {"imr": ("I", "MR"), "xbar-r": ("X-bar", "R"), "xbar-s": ("X-bar", "S")}[chart.type]
     label = TYPE_LABEL[chart.type]
     _panel(out, *PANELS[0], chart.points, chart.limits["x"],
-           [h for h in hits if h["rule"] != "WE1R"], f"{xname} ({label})")
-    _panel(out, *PANELS[1], chart.rpoints, chart.limits["r"],
-           [h for h in hits if h["rule"] == "WE1R"], rname)
+           [h for h in hits if h["rule"] not in RANGE_RULES], f"{xname} ({label})")
+    _panel(out, *PANELS[1], chart.rpoints, chart.limits[chart.range_key],
+           [h for h in hits if h["rule"] in RANGE_RULES], rname)
     out.append("</svg>")
     return "\n".join(out) + "\n"
+
+
+def render_attr(chart, title):
+    """Return a one-panel p or u chart as an SVG string. Limits step with the period size."""
+    pts = chart["points"]
+    top, bottom = PANELS[0][0], PANELS[1][1]
+    vals = [p["value"] for p in pts] + [p["ucl"] for p in pts] + [p["lcl"] for p in pts] + [chart["center"]]
+    lo, hi = min(vals), max(vals)
+    pad = (hi - lo) * 0.08 or 1.0
+    lo, hi = lo - pad, hi + pad
+    count = max(len(pts) - 1, 1)
+
+    def px(i):
+        return LEFT + (WIDTH - LEFT - RIGHT) * i / count
+
+    def py(v):
+        return bottom - (bottom - top) * (v - lo) / (hi - lo)
+
+    def line(key, color, dash=""):
+        coords = " ".join(f"{px(i):.1f},{py(p[key]):.1f}" for i, p in enumerate(pts))
+        return f'<polyline points="{coords}" fill="none" stroke="{color}"{dash}/>'
+
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{WIDTH}" height="{HEIGHT}" '
+           f'viewBox="0 0 {WIDTH} {HEIGHT}" font-family="sans-serif">',
+           f'<rect width="{WIDTH}" height="{HEIGHT}" fill="white"/>',
+           f'<text x="{LEFT}" y="18" font-size="14">{escape(title)}</text>',
+           f'<rect x="{LEFT}" y="{top}" width="{WIDTH - LEFT - RIGHT}" height="{bottom - top}" fill="none" stroke="#999"/>',
+           line("ucl", "#444"), line("lcl", "#444"),
+           f'<line x1="{LEFT}" y1="{py(chart["center"]):.1f}" x2="{WIDTH - RIGHT}" y2="{py(chart["center"]):.1f}" '
+           'stroke="#444" stroke-dasharray="6,4"/>',
+           f'<text x="{WIDTH - RIGHT + 4}" y="{py(chart["center"]) + 4:.1f}" font-size="11">CL {chart["center"]:.5g}</text>',
+           '<polyline points="' + " ".join(f"{px(i):.1f},{py(p['value']):.1f}" for i, p in enumerate(pts))
+           + '" fill="none" stroke="#1f5fa8" stroke-width="1.5"/>']
+    for f in chart["findings"]:
+        i = f["index"] - 1
+        x, y = px(i), py(pts[i]["value"])
+        out.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="5" fill="none" stroke="red" stroke-width="2"/>')
+        out.append(f'<text x="{x + 6:.1f}" y="{y - 8:.1f}" font-size="11" fill="red">{f["rule"]}</text>')
+    out.append("</svg>")
+    return chr(10).join(out) + chr(10)

@@ -1,7 +1,9 @@
-"""Western Electric rules WE1 to WE4 and WE1R. Indexes are 1-based."""
+"""Western Electric rules WE1 to WE4, WE1R and WE1S, and Nelson rules NEL1 to NEL8. Indexes are 1-based."""
 from . import constants as C
 
-RULE_ORDER = ["WE1", "WE2", "WE3", "WE4", "WE1R"]
+RULE_ORDER = ["WE1", "WE2", "WE3", "WE4", "WE1R", "WE1S",
+              "NEL1", "NEL2", "NEL3", "NEL4", "NEL5", "NEL6", "NEL7", "NEL8"]
+RANGE_RULES = ("WE1R", "WE1S")  # rules drawn on the R, MR, or S panel
 SIDES = (("upper", 1), ("lower", -1))
 
 
@@ -66,7 +68,39 @@ def we_rules(points, cl, sigma, ucl=None, lcl=None):
     return sort_hits(hits)
 
 
-def we1_range(rpoints, ucl):
-    """WE1 on the R or MR panel: a point beyond UCL. None items are skipped."""
-    return [{"rule": "WE1R", "index": i + 1, "side": None}
+def we1_range(rpoints, ucl, rule="WE1R"):
+    """WE1 on the R, MR, or S panel: a point beyond UCL. None items are skipped."""
+    return [{"rule": rule, "index": i + 1, "side": None}
             for i, r in enumerate(rpoints) if r is not None and r > ucl]
+
+
+def _runs(keys, min_len, rule, extra=0):
+    """Maximal runs of one equal non-None key. One hit per run: first index and run length.
+    `extra` adds points to the length (a run of N steps spans N + 1 points)."""
+    hits, start = [], 0
+    for i in range(len(keys) + 1):
+        if i < len(keys) and keys[i] is not None and i > start and keys[i] == keys[start]:
+            continue
+        if start < len(keys) and keys[start] is not None and i - start + extra >= min_len:
+            side = keys[start] if keys[start] in ("upper", "lower", "rising", "falling") else None
+            hits.append({"rule": rule, "first_index": start + 1, "run_length": i - start + extra, "side": side})
+        start = i
+    return hits
+
+
+def nelson_rules(points, cl, sigma):
+    """Run Nelson rules NEL1 to NEL8 on the X-bar or I points."""
+    hits = [dict(h, rule="NEL1") for h in
+            we1(points, cl + C.NEL1_SIGMA * sigma, cl - C.NEL1_SIGMA * sigma)]
+    sides = ["upper" if x > cl else "lower" if x < cl else None for x in points]
+    hits += _runs(sides, C.NEL2_RUN, "NEL2")
+    steps = [b - a for a, b in zip(points, points[1:])]
+    hits += _runs(["rising" if d > 0 else "falling" if d < 0 else None for d in steps], C.NEL3_RUN, "NEL3", 1)
+    # An alternating chain has sign(step) * (-1)^j constant.
+    hits += _runs([None if d == 0 else (d > 0) ^ (j % 2 == 1) for j, d in enumerate(steps)],
+                  C.NEL4_RUN, "NEL4", 1)
+    hits += _k_of_m(points, cl, C.NEL5_SIGMA * sigma, C.NEL5_K, C.NEL5_M, "NEL5")
+    hits += _k_of_m(points, cl, C.NEL6_SIGMA * sigma, C.NEL6_K, C.NEL6_M, "NEL6")
+    hits += _runs([True if abs(x - cl) < C.NEL7_SIGMA * sigma else None for x in points], C.NEL7_RUN, "NEL7")
+    hits += _runs([True if abs(x - cl) > C.NEL8_SIGMA * sigma else None for x in points], C.NEL8_RUN, "NEL8")
+    return sort_hits(hits)

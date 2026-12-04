@@ -24,5 +24,7 @@ jobs:
         run: python -m unittest discover -s tests
       - name: Demo
         run: python tools/ci_check.py demo
+      - name: Demo v2
+        run: python tools/ci_check.py demo-v2
       - name: Generator and SVG check
         run: python tools/ci_check.py artifacts
