@@ -1,10 +1,10 @@
 """Subgroups, baseline limits, and chart data for X-bar/R and I-MR."""
 from dataclasses import dataclass
-from statistics import fmean
+from statistics import fmean, stdev
 
 from . import constants as C
 
-TYPE_LABEL = {"imr": "I-MR", "xbar-r": "X-bar/R"}
+TYPE_LABEL = {"imr": "I-MR", "xbar-r": "X-bar/R", "xbar-s": "X-bar/S"}
 
 
 class ChartError(Exception):
@@ -19,14 +19,20 @@ class Chart:
     subgroup_size: int
     points: list    # X-bar or I values, one per subgroup or point
     rpoints: list   # R or MR values; for I-MR the first item is None
-    limits: dict    # {"x": {cl, ucl, lcl}, "r": {cl, ucl, lcl}}
+    limits: dict    # {"x": {...}, "r": {...}}; the second key is "s" for X-bar/S
+    # each limit entry is {cl, ucl, lcl}
     sigma_within: float
     sigma_rules: float
     values: list    # all individual values in the chart
 
+    @property
+    def range_key(self):
+        """Key of the second panel in `limits`."""
+        return "s" if self.type == "xbar-s" else "r"
 
-def build_subgroups(records, size=None):
-    """Group record values. Return (groups, notes)."""
+
+def build_subgroups(records, size=None, allow_large=False):
+    """Group record values. Return (groups, notes). `allow_large` accepts sizes up to 25 (X-bar/S)."""
     notes = []
     with_sg = [r.subgroup is not None for r in records]
     if records and all(with_sg):
@@ -46,8 +52,9 @@ def build_subgroups(records, size=None):
     sizes = sorted({len(g) for g in groups})
     if len(sizes) > 1:
         raise ChartError("SUB001", f"subgroup sizes differ: {sizes}")
-    if not groups or not C.MIN_SUBGROUP <= sizes[0] <= C.MAX_SUBGROUP:
-        raise ChartError("SUB001", f"subgroup size must be {C.MIN_SUBGROUP} to {C.MAX_SUBGROUP}")
+    top = C.MAX_SUBGROUP_S if allow_large else C.MAX_SUBGROUP
+    if not groups or not C.MIN_SUBGROUP <= sizes[0] <= top:
+        raise ChartError("SUB001", f"subgroup size must be {C.MIN_SUBGROUP} to {top}")
     return groups, notes
 
 
@@ -73,6 +80,17 @@ def xbar_r_limits(groups):
     }, rbar / C.D2[n], C.A2[n] * rbar / 3
 
 
+def xbar_s_limits(groups):
+    """X-bar/S limits from baseline subgroups. Return (limits, sigma_within, sigma_rules)."""
+    n = len(groups[0])
+    xbb = fmean(fmean(g) for g in groups)
+    sbar = fmean(stdev(g) for g in groups)
+    return {
+        "x": {"cl": xbb, "ucl": xbb + C.A3[n] * sbar, "lcl": xbb - C.A3[n] * sbar},
+        "s": {"cl": sbar, "ucl": C.B4[n] * sbar, "lcl": C.B3[n] * sbar},
+    }, sbar / C.C4[n], C.A3[n] * sbar / 3
+
+
 def default_type(n):
     return "imr" if n == 1 else "xbar-r"
 
@@ -85,6 +103,10 @@ def compute_chart(groups, chart_type=None, baseline=C.BASELINE_DEFAULT):
         raise ChartError("SUB001", f"I-MR needs subgroup size 1, found {n}")
     if chart_type == "xbar-r" and n < 2:
         raise ChartError("SUB001", "X-bar/R needs subgroup size 2 to 10")
+    if chart_type == "xbar-s" and not 2 <= n <= C.MAX_SUBGROUP_S:
+        raise ChartError("SUB001", f"X-bar/S needs subgroup size 2 to {C.MAX_SUBGROUP_S}")
+    if chart_type == "xbar-r" and n > C.MAX_SUBGROUP:
+        raise ChartError("SUB001", f"X-bar/R needs subgroup size 2 to {C.MAX_SUBGROUP}")
     if baseline < C.BASELINE_MIN:
         raise ChartError("BASE001", f"baseline {baseline} is below the minimum {C.BASELINE_MIN}")
     if len(groups) < baseline:
@@ -93,6 +115,10 @@ def compute_chart(groups, chart_type=None, baseline=C.BASELINE_DEFAULT):
         points = [g[0] for g in groups]
         rpoints = [None] + [abs(b - a) for a, b in zip(points, points[1:])]
         limits, sw, sr = imr_limits(points[:baseline])
+    elif chart_type == "xbar-s":
+        points = [fmean(g) for g in groups]
+        rpoints = [stdev(g) for g in groups]
+        limits, sw, sr = xbar_s_limits(groups[:baseline])
     else:
         points = [fmean(g) for g in groups]
         rpoints = [max(g) - min(g) for g in groups]

@@ -1,4 +1,5 @@
-"""CI helper. `demo`: run the demo and expect exit 1. `artifacts`: also check the generator and the SVG."""
+"""CI helper. `demo`: run the demo and expect exit 1. `demo-v2`: run the v2 demo lines, each expects exit 1.
+`artifacts`: also check the generator and the SVG."""
 import os
 import subprocess
 import sys
@@ -14,6 +15,20 @@ def run_demo():
     code = subprocess.run(DEMO, cwd=ROOT).returncode
     if code != 1:
         sys.exit(f"demo exit code {code}, expected 1")
+
+
+DEMO_V2 = [
+    ["report", "samples/presses.csv", "--specs", "samples/specs.json", "--baseline", "25",
+     "--assumptions", "--rules", "both", "--type", "xbar-s", "--svg-dir", "out/v2"],
+    ["attr", "samples/attributes.csv", "--type", "p", "--svg-dir", "out/v2"],
+]
+
+
+def run_demo_v2():
+    for args in DEMO_V2:
+        code = subprocess.run([sys.executable, "-m", "machine_log_toolkit", *args], cwd=ROOT).returncode
+        if code != 1:
+            sys.exit(f"demo-v2 {args[0]} exit code {code}, expected 1")
 
 
 def check_artifacts():
@@ -32,6 +47,9 @@ def check_artifacts():
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["demo-v2"]:
+        run_demo_v2()
+        sys.exit(0)
     run_demo()
     if sys.argv[1:] == ["artifacts"]:
         check_artifacts()

@@ -114,6 +114,19 @@ def build_rows():
     return rows
 
 
+def attribute_rows():
+    """30 periods of defect counts (p about 0.05). Period 25 is planted high. Own generator, seed 2026."""
+    rng = random.Random(2026)
+    rows = ["period,count,size"]
+    for i in range(1, 31):
+        size = rng.randint(80, 120)
+        count = sum(rng.random() < 0.05 for _ in range(size))
+        if i == 25:
+            count = round(size * 0.20)
+        rows.append(f"P{i:02d},{count},{size}")
+    return rows
+
+
 def write(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     rows = build_rows()
@@ -142,6 +155,7 @@ def write(out_dir):
                    + [f"value={r[4]}"]) for r in rows]
     files["presses.kv"] = "\n".join(kv) + "\n"
     files["specs.json"] = json.dumps(SPECS, indent=2) + "\n"
+    files["attributes.csv"] = "\n".join(attribute_rows()) + "\n"
 
     for name, text in files.items():
         with open(os.path.join(out_dir, name), "w", encoding="utf-8", newline="\n") as f:
