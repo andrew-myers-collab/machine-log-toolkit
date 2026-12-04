@@ -142,3 +142,7 @@ Exit code 1. `n` is the number of plotted points (subgroups for X-bar/R).
 All data is synthetic. Machine names (M01 to M04) and characteristics are invented; `tools/gen_samples.py` creates them from a fixed seed (`random.Random(2026)`).
 
 License: MIT.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
